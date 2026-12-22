@@ -176,20 +176,37 @@ def _avg_run(data):
     return sampled / runs
 
 
+# Dispatch thresholds, chosen from local timing of each path across
+# mean run lengths: below _SHORT_LIMIT the sampling overhead is not
+# worth paying; _BULK_ALT_* gates the alternating-input bulk path to
+# inputs large enough to amortise importing re; the avg-run cutoffs
+# mark where _manual / _parts / _regex_runs / _chunk each start
+# winning; _REGEX_MIN_LEN keeps small inputs off the re import, and
+# _CHUNK_BIG_AVG switches _chunk to 64 KiB skip blocks.
+_SHORT_LIMIT = 4096
+_BULK_ALT_MAX_AVG = 1.005
+_BULK_ALT_MIN_LEN = 700000
+_MANUAL_MAX_AVG = 3
+_PARTS_MAX_AVG = 16
+_REGEX_MAX_AVG = 120
+_REGEX_MIN_LEN = 250000
+_CHUNK_BIG_AVG = 1000
+
+
 def solve(data):
     length = len(data)
-    if length < 4096:
+    if length < _SHORT_LIMIT:
         return _manual(data) if length else b""
     avg = _avg_run(data)
-    if avg <= 1.005 and length >= 700000:
+    if avg <= _BULK_ALT_MAX_AVG and length >= _BULK_ALT_MIN_LEN:
         return _bulk_alt(data)
-    if avg < 3:
+    if avg < _MANUAL_MAX_AVG:
         return _manual(data)
-    if avg < 16:
+    if avg < _PARTS_MAX_AVG:
         return _parts(data)
-    if avg < 120:
-        return _regex_runs(data) if length >= 250000 else _parts(data)
-    return _chunk(data, 65536 if avg >= 1000 else 512)
+    if avg < _REGEX_MAX_AVG:
+        return _regex_runs(data) if length >= _REGEX_MIN_LEN else _parts(data)
+    return _chunk(data, 65536 if avg >= _CHUNK_BIG_AVG else 512)
 
 
 def main():
